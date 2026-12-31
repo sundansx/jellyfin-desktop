@@ -220,7 +220,7 @@ window._remoteNav = (function() {
     // current highlight is gone (page just loaded, route changed, element removed), pick the first
     // item of the page content. Paused while a video is playing (the OSD has its own controls) and
     // while the user is typing in a field.
-    let autoOk = () => true;
+    let autoOk = () => true, lastCount = -1;
     setInterval(() => {
         try {
             if (!autoOk()) return;
@@ -229,7 +229,9 @@ window._remoteNav = (function() {
             const c = candidates();
             if (cur && cur.isConnected && c.includes(cur)) return;
             const content = c.filter(el => el.getBoundingClientRect().top > 70);
-            if (!content.length) return;            // page still loading
+            if (!content.length) { lastCount = -1; return; }   // page still loading
+            // wait until the page stops adding items (posters load after the toolbar)
+            if (content.length !== lastCount) { lastCount = content.length; return; }
             focusEl(firstFocus(content));
         } catch (e) { /* ignore */ }
     }, 500);

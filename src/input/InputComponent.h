@@ -111,6 +111,11 @@ public:
   Q_INVOKABLE void seekTo(qint64 position);
   Q_INVOKABLE void setRate(double rate);
 
+  // The web client pushes a JSON snapshot of the player state here so the remote
+  // control API ("status" command) can report it. See native/inputPlugin.js.
+  Q_INVOKABLE void reportState(const QString& json) { m_remoteState = json; }
+  QString remoteState() const { return m_remoteState; }
+
 signals:
   // Always emitted when any input arrives
   void receivedInput();
@@ -143,6 +148,7 @@ private:
   QTimer* m_autoRepeatTimer;
   QStringList m_autoRepeatActions;
 
+  QString m_remoteState;
   QVariantMap m_currentLongPressAction;
   QElapsedTimer m_longHoldTimer;
 };

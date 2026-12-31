@@ -23,6 +23,9 @@ Built from the latest commit on `master`.
 ## Building
 See [dev/](dev/) for platform-specific build instructions.
 
+## Remote Control API
+Non-keyboard control over TCP/UDP/HTTP (play, pause, seek, subtitles, navigation, status, ...) for EventGhost, scripts and home automation. See [docs/remote-api.md](docs/remote-api.md).
+
 ## File Locations
 Data is stored per-profile in a `profiles/<profile-id>/` subdirectory. The main configuration file is `jellyfin-desktop.conf`. You can also add `mpv.conf` to configure MPV directly.
 

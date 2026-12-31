@@ -6,6 +6,8 @@ set(INPUT_SRCS
   InputKeyboard.h
   InputSocket.h
   InputSocket.cpp
+  InputRemoteApi.h
+  InputRemoteApi.cpp
 )
 
 if(APPLE)

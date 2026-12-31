@@ -26,8 +26,14 @@ class inputPlugin {
         (async () => {
             const api = await window.apiPromise;
 
+            this.remoteApi = window._createRemoteApi({ api, inputManager, playbackManager });
+
             api.input.hostInput.connect((actions) => {
                 actions.forEach(action => {
+                    if (action.startsWith('api:')) {
+                        this.remoteApi.handle(action.slice(4));
+                        return;
+                    }
                     if (action === 'shuffle') {
                         playbackManager.setQueueShuffleMode('Shuffle');
                     } else if (action === 'sorted') {
@@ -328,6 +334,10 @@ class inputPlugin {
     }
 
     destroy() {
+        if (this.remoteApi) {
+            this.remoteApi.destroy();
+            this.remoteApi = null;
+        }
         if (this.durationCheckInterval) {
             clearInterval(this.durationCheckInterval);
             this.durationCheckInterval = null;

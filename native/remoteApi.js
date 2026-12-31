@@ -150,6 +150,17 @@ window._remoteNav = (function() {
     }
 
     function firstFocus(cands) {
+        const saved = memory[location.hash];
+        if (saved) {
+            const hit = cands.find(el => idOf(el) === saved);
+            if (hit) return hit;
+        }
+        // movie / episode pages: the Play button is the natural start
+        if (location.hash.startsWith('#/details')) {
+            const hasEpisodes = cands.some(el => el.matches('.listItemImage'));
+            const play = cands.find(el => el.matches('.btnPlay') && el.getBoundingClientRect().top > 70);
+            if (play && !hasEpisodes) return play;
+        }
         // season / series pages: start on the first episode thumbnail
         const eps = cands.filter(el => el.matches('.listItemImage') &&
             el.getBoundingClientRect().top > 70 && el.getBoundingClientRect().top < window.innerHeight);
@@ -244,7 +255,13 @@ window._remoteNav = (function() {
         return true;
     }
 
-    window.addEventListener('hashchange', () => { cur = null; });
+    // remember what was highlighted on each route so Back returns to the same item
+    const memory = {};
+    const idOf = el => { const c = el && el.closest('[data-id]'); return c ? c.dataset.id + '|' + el.className : null; };
+    window.addEventListener('hashchange', (e) => {
+        try { if (cur && cur.isConnected) memory[new URL(e.oldURL).hash] = idOf(cur); } catch (err) { /* ignore */ }
+        cur = null;
+    });
 
     // Always have something highlighted so the next OK press has an obvious target: whenever the
     // current highlight is gone (page just loaded, route changed, element removed), pick the first

@@ -41,6 +41,8 @@ window._remoteNav = (function() {
         document.body.appendChild(ring);
     }
 
+    let burstUntil = 0;
+
     function paint() {
         raf = 0;
         if (!cur || !cur.isConnected) { if (ring) ring.style.display = 'none'; return; }
@@ -50,13 +52,22 @@ window._remoteNav = (function() {
         ring.style.display = 'block';
         ring.style.left = (r.left - pad) + 'px'; ring.style.top = (r.top - pad) + 'px';
         ring.style.width = (r.width + pad * 2) + 'px'; ring.style.height = (r.height + pad * 2) + 'px';
-        raf = requestAnimationFrame(paint);   // keep tracking (scroll, animation, lazy layout)
+        // keep following only while things are moving (scroll animation / page settling)
+        if (performance.now() < burstUntil) raf = requestAnimationFrame(paint);
     }
+
+    function schedulePaint(ms) {
+        burstUntil = Math.max(burstUntil, performance.now() + (ms || 0));
+        if (!raf) raf = requestAnimationFrame(paint);
+    }
+
+    window.addEventListener('scroll', () => schedulePaint(150), true);
+    window.addEventListener('resize', () => schedulePaint(150));
 
     function mark(el) {
         ensureOverlay();
         cur = el;
-        if (!raf) raf = requestAnimationFrame(paint);
+        schedulePaint(700);
     }
 
     function focusEl(el) {
@@ -226,15 +237,15 @@ window._remoteNav = (function() {
             if (!autoOk()) return;
             const a = document.activeElement;
             if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) return;
+            if (cur && cur.isConnected && cur.getBoundingClientRect().width > 1) return;   // still valid: cheap exit
             const c = candidates();
-            if (cur && cur.isConnected && c.includes(cur)) return;
             const content = c.filter(el => el.getBoundingClientRect().top > 70);
             if (!content.length) { lastCount = -1; return; }   // page still loading
             // wait until the page stops adding items (posters load after the toolbar)
             if (content.length !== lastCount) { lastCount = content.length; return; }
             focusEl(firstFocus(content));
         } catch (e) { /* ignore */ }
-    }, 500);
+    }, 700);
 
     return { move, select, page, candidates, back, goto, menu, wake, drawerOpen, setAuto(f) { autoOk = f; } };
 })();
@@ -313,7 +324,8 @@ window._createRemoteApi = function({ api, inputManager, playbackManager }) {
 
     function startReporting() {
         if (reportTimer) return;
-        reportTimer = setInterval(publish, 1000);
+        let tick = 0;
+        reportTimer = setInterval(() => { if (player() && pm.isPlaying(player()) || ++tick % 5 === 0) publish(); }, 1000);
         publish();
     }
 

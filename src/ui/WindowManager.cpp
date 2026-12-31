@@ -1,3 +1,4 @@
+#include <QOperatingSystemVersion>
 #include "WindowManager.h"
 #include "core/Globals.h"
 #include "settings/SettingsComponent.h"
@@ -80,8 +81,13 @@ void WindowManager::initializeWindow(QQuickWindow* window)
   // flashing the screen every 1-2 seconds. Qt's documented workaround keeps
   // a 1px border in fullscreen so the window no longer matches the monitor
   // rect exactly. See issue #1370.
-  if (auto *nativeWindow = window->nativeInterface<QNativeInterface::Private::QWindowsWindow>())
-    nativeWindow->setHasBorderInFullScreen(true);
+  // The bug only exists on Windows 11 (build >= 22000); on Windows 10 the 1px border is just a
+  // visible line around the picture, so only apply the workaround where it is needed.
+  if (QOperatingSystemVersion::current().microVersion() >= 22000)
+  {
+    if (auto *nativeWindow = window->nativeInterface<QNativeInterface::Private::QWindowsWindow>())
+      nativeWindow->setHasBorderInFullScreen(true);
+  }
 #endif
 
   // Initialize components that need window reference

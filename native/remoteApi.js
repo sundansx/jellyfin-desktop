@@ -24,7 +24,7 @@ function parseTime(arg) {
 window._remoteNav = (function() {
     const SELECTOR = [
         'a[href]', 'button', 'input', 'select', 'textarea', '[tabindex]:not([tabindex="-1"])',
-        '[role="button"]', '[role="menuitem"]', '[role="tab"]', '.listItem', 'a.cardImageContainer', 'button.cardImageContainer'
+        '[role="button"]', '[role="menuitem"]', '[role="tab"]', '.listItem', '.listItemImage', 'a.cardImageContainer', 'button.cardImageContainer'
     ].join(',');
 
     // ---- always-visible highlight ------------------------------------------------------------------
@@ -96,7 +96,7 @@ window._remoteNav = (function() {
 
     function visible(el) {
         if (el.disabled || el.getAttribute('aria-hidden') === 'true') return false;
-        if (el.matches('.emby-scrollbuttons-button, .cardOverlayButton, .textActionButton, .cardOverlayFab-primary')) return false;
+        if (el.matches('.emby-scrollbuttons-button, .cardOverlayButton, .textActionButton, .cardOverlayFab-primary, .listItemImageButton')) return false;
         const r = el.getBoundingClientRect();
         if (r.width < 4 || r.height < 4) return false;
         const cs = getComputedStyle(el);
@@ -150,9 +150,13 @@ window._remoteNav = (function() {
     }
 
     function firstFocus(cands) {
+        // season / series pages: start on the first episode thumbnail
+        const eps = cands.filter(el => el.matches('.listItemImage') &&
+            el.getBoundingClientRect().top > 70 && el.getBoundingClientRect().top < window.innerHeight);
+        if (eps.length) return eps.sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top)[0];
         // on list/grid pages the logical start is the first poster, not the toolbar above it
         if (!location.hash.startsWith('#/details')) {
-            const cards = cands.filter(el => el.matches('a.cardImageContainer, button.cardImageContainer, .listItem') &&
+            const cards = cands.filter(el => el.matches('a.cardImageContainer, button.cardImageContainer, .listItemImage') &&
                 el.getBoundingClientRect().top > 70 && el.getBoundingClientRect().top < window.innerHeight);
             if (cards.length) {
                 return cards.sort((x, y) => {

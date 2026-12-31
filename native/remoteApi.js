@@ -17,6 +17,173 @@ function parseTime(arg) {
     return parseFloat(arg);
 }
 
+// ---- on-screen focus navigation ---------------------------------------------------------------
+// jellyfin-web's inputManager.handleCommand('up'...) only works well in its TV layout; in the
+// desktop layout it jumps into the (hidden) side drawer. This does geometric focus movement
+// among what is actually visible, and draws a focus ring so you can see where you are.
+window._remoteNav = (function() {
+    const SELECTOR = [
+        'a[href]', 'button', 'input', 'select', 'textarea', '[tabindex]:not([tabindex="-1"])',
+        '[role="button"]', '[role="menuitem"]', '[role="tab"]', '.listItem', '.card .cardImageContainer'
+    ].join(',');
+
+    let styled = false;
+    function ensureStyle() {
+        if (styled) return;
+        styled = true;
+        const st = document.createElement('style');
+        st.textContent = '.remote-focus{outline:3px solid #00a4dc !important;outline-offset:2px !important;' +
+            'box-shadow:0 0 12px 2px rgba(0,164,220,.7) !important;z-index:5;}';
+        document.head.appendChild(st);
+    }
+
+    function visible(el) {
+        if (el.disabled || el.getAttribute('aria-hidden') === 'true') return false;
+        if (el.matches('.emby-scrollbuttons-button, .cardOverlayButton, .textActionButton, .cardOverlayFab-primary')) return false;
+        const r = el.getBoundingClientRect();
+        if (r.width < 4 || r.height < 4) return false;
+        const cs = getComputedStyle(el);
+        if (cs.visibility === 'hidden' || cs.display === 'none' || cs.pointerEvents === 'none') return false;
+        // must be on screen (horizontally always; vertically allow the whole scrollable page later)
+        if (r.right <= 0 || r.left >= window.innerWidth) return false;
+        // ignore the off-canvas drawer unless it is open
+        const drawer = el.closest('.mainDrawer');
+        if (drawer && drawer.getBoundingClientRect().right <= 1) return false;
+        return true;
+    }
+
+    function scope() {
+        // topmost modal-ish layer wins
+        const layers = document.querySelectorAll('.dialog.opened, .actionSheet.opened, .dialogContainer .dialog, .formDialog');
+        for (let i = layers.length - 1; i >= 0; i--) {
+            const l = layers[i];
+            if (l.getBoundingClientRect().width > 0) return l;
+        }
+        const drawer = document.querySelector('.mainDrawer');
+        if (drawer && drawer.getBoundingClientRect().right > 1) return drawer;
+        return document;
+    }
+
+    function candidates() {
+        const root = scope();
+        const list = Array.from(root.querySelectorAll(SELECTOR)).filter(visible);
+        // drop wrappers that contain another candidate (keep the innermost)
+        return list.filter(el => !list.some(o => o !== el && el.contains(o)));
+    }
+
+    function mark(el) {
+        ensureStyle();
+        document.querySelectorAll('.remote-focus').forEach(e => e.classList.remove('remote-focus'));
+        if (el) {
+            el.classList.add('remote-focus');
+            el.addEventListener('blur', () => el.classList.remove('remote-focus'), { once: true });
+        }
+    }
+
+    function focusEl(el) {
+        el.focus({ preventScroll: true });
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        mark(el);
+    }
+
+    function center(r) { return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
+
+    function pick(cur, cands, dir) {
+        const cr = cur.getBoundingClientRect(), cc = center(cr);
+        let best = null, bestScore = Infinity;
+        for (const el of cands) {
+            if (el === cur) continue;
+            const r = el.getBoundingClientRect(), c = center(r);
+            const dx = c.x - cc.x, dy = c.y - cc.y;
+            let main, cross, overlap;
+            if (dir === 'down')  { main = r.top - cr.bottom;  cross = Math.abs(dx); overlap = Math.min(r.right, cr.right) - Math.max(r.left, cr.left); if (dy <= 1) continue; }
+            if (dir === 'up')    { main = cr.top - r.bottom;  cross = Math.abs(dx); overlap = Math.min(r.right, cr.right) - Math.max(r.left, cr.left); if (dy >= -1) continue; }
+            if (dir === 'right') { main = r.left - cr.right;  cross = Math.abs(dy); overlap = Math.min(r.bottom, cr.bottom) - Math.max(r.top, cr.top); if (dx <= 1) continue; }
+            if (dir === 'left')  { main = cr.left - r.right;  cross = Math.abs(dy); overlap = Math.min(r.bottom, cr.bottom) - Math.max(r.top, cr.top); if (dx >= -1) continue; }
+            main = Math.max(0, main);
+            const score = main + cross * (overlap > 0 ? 1 : 3);
+            if (score < bestScore) { bestScore = score; best = el; }
+        }
+        return best;
+    }
+
+    function firstFocus(cands) {
+        // prefer main content over header: first candidate below the top bar, else the first one
+        const content = cands.filter(el => el.getBoundingClientRect().top > 70);
+        return (content.length ? content : cands).sort((a, b) => {
+            const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+            return (ra.top - rb.top) || (ra.left - rb.left);
+        })[0];
+    }
+
+    function move(dir) {
+        const cands = candidates();
+        if (!cands.length) return false;
+        let cur = document.activeElement;
+        if (!cur || cur === document.body || !cands.includes(cur) && !cands.some(c => c.contains(cur))) {
+            focusEl(firstFocus(cands));
+            return true;
+        }
+        if (!cands.includes(cur)) cur = cands.find(c => c.contains(cur)) || cur;
+        let next = pick(cur, cands, dir);
+        if (!next && (dir === 'down' || dir === 'up')) {
+            // nothing further in view: scroll the page and look again (lazy lists / long pages)
+            const before = window.scrollY;
+            window.scrollBy(0, dir === 'down' ? window.innerHeight * 0.7 : -window.innerHeight * 0.7);
+            if (window.scrollY !== before) next = pick(cur, candidates(), dir);
+        }
+        if (next) { focusEl(next); return true; }
+        return false;
+    }
+
+    function select() {
+        const el = document.activeElement;
+        if (!el || el === document.body) return move('down');
+        el.click();
+        return true;
+    }
+
+    function page(dir) {
+        window.scrollBy(0, (dir === 'down' ? 1 : -1) * window.innerHeight * 0.85);
+        const c = candidates().filter(e => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= window.innerHeight; });
+        if (c.length) focusEl(dir === 'down' ? c.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0] : c[c.length - 1]);
+    }
+
+    // ---- screen-level commands (not provided reliably by inputManager in the desktop layout) ----
+    function drawerOpen() {
+        const d = document.querySelector('.mainDrawer');
+        return !!d && d.getBoundingClientRect().right > 1;
+    }
+
+    function back() {
+        if (drawerOpen()) { document.querySelector('.mainDrawerButton')?.click(); return true; }
+        // dialogs/action sheets push a history entry, so back() closes them too
+        history.back();
+        return true;
+    }
+
+    function goto(hash) { location.hash = hash; return true; }
+
+    function menu() {
+        const el = document.activeElement;
+        if (!el || el === document.body) return false;
+        const target = el.closest('.card, .listItem') || el;
+        const r = target.getBoundingClientRect();
+        target.dispatchEvent(new MouseEvent('contextmenu', {
+            bubbles: true, cancelable: true, button: 2, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2
+        }));
+        return true;
+    }
+
+    function wake() {
+        // show the playback OSD (it hides on inactivity and reappears on pointer movement)
+        document.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 10, clientY: 10 }));
+        return true;
+    }
+
+    return { move, select, page, candidates, back, goto, menu, wake, drawerOpen };
+})();
+
 window._createRemoteApi = function({ api, inputManager, playbackManager }) {
     let lastSubtitleIndex = null;   // remembered so "subtitles on" restores the last track
     let reportTimer = null;
@@ -252,6 +419,16 @@ window._createRemoteApi = function({ api, inputManager, playbackManager }) {
                 case 'speed': return speed(arg);
                 case 'shuffle': return shuffle(arg);
                 case 'repeat': return repeat(arg);
+                case 'up': case 'down': case 'left': case 'right': return window._remoteNav.move(op);
+                case 'select': return window._remoteNav.select();
+                case 'back': return window._remoteNav.back();
+                case 'home': return window._remoteNav.goto('#/home');
+                case 'search': return window._remoteNav.goto('#/search');
+                case 'settings': return window._remoteNav.goto('#/mypreferencesmenu');
+                case 'menu': return window._remoteNav.menu();
+                case 'info': return p && pm.isPlayingVideo(p) ? window._remoteNav.wake() : window._remoteNav.menu();
+                case 'pageup': return window._remoteNav.page('up');
+                case 'pagedown': return window._remoteNav.page('down');
                 default:
                     if (navCommands[op]) return nav(navCommands[op]);
                     console.warn('remoteApi: unknown op', op);

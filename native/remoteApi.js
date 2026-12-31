@@ -47,7 +47,7 @@ window._remoteNav = (function() {
         document.documentElement.appendChild(st);
     }
 
-    let burstUntil = 0, lastMark = 0;
+    let burstUntil = 0, lastMark = 0, prevCur = null;
     // real mouse use gives the page its normal hover overlays back
     window.addEventListener('pointermove', () => { if (performance.now() - lastMark > 400) document.documentElement.classList.remove('remote-nav'); });
 
@@ -292,7 +292,11 @@ window._remoteNav = (function() {
 
     return { move, select, page, candidates, back, goto, menu, wake, drawerOpen, setAuto(f) { autoOk = f; },
         highlighted() { return cur && cur.isConnected ? cur : null; },
-        refresh(reset) { if (reset) { cur = null; } schedulePaint(0); scheduleAuto();
+        refresh(reset) {
+            // remember the highlighted item over playback so Stop returns to it
+            if (reset) { if (cur && cur.isConnected) prevCur = cur; cur = null; }
+            else if (!cur && prevCur && prevCur.isConnected) { cur = prevCur; prevCur = null; }
+            schedulePaint(0); scheduleAuto();
             // player state settles a moment after the event
             setTimeout(() => schedulePaint(0), 500); setTimeout(() => { schedulePaint(0); scheduleAuto(); }, 1500); } };
 })();

@@ -9,6 +9,29 @@
 (function() {
 const TICKS_PER_MS = 10000;
 
+// jellyfin-web's TV layout (used by JMP 1.x) already has solid focus handling and its own focus style;
+// our highlight/navigation is for the desktop layout (jellyfin-desktop 2.x) where nothing is focused.
+const isTv = () => document.documentElement.classList.contains('layout-tv');
+
+// Press a key in the page as if typed: jellyfin-web's keyboard navigation (TV layout, video OSD)
+// turns it into focus movement / activation using the focused element as the source.
+const KEYS = { up: ['ArrowUp', 38], down: ['ArrowDown', 40], left: ['ArrowLeft', 37], right: ['ArrowRight', 39],
+               select: ['Enter', 13], pageup: ['PageUp', 33], pagedown: ['PageDown', 34] };
+function pressKey(op) {
+    const k = KEYS[op];
+    if (!k) return false;
+    // untrusted key events don't trigger a button's default click, so activate directly
+    if (op === 'select' && document.activeElement && document.activeElement !== document.body) {
+        document.activeElement.click();
+        return true;
+    }
+    const target = document.activeElement || document.body;
+    const init = { key: k[0], code: k[0], keyCode: k[1], which: k[1], bubbles: true, cancelable: true };
+    target.dispatchEvent(new KeyboardEvent('keydown', init));
+    target.dispatchEvent(new KeyboardEvent('keyup', init));
+    return true;
+}
+
 function parseTime(arg) {
     // "h:mm:ss" / "m:ss" / "90" -> seconds
     if (arg.includes(':')) {
@@ -573,8 +596,8 @@ window._createRemoteApi = function({ api, inputManager, playbackManager }) {
 
     // Remote "play" with nothing playing: start the highlighted movie/episode/etc.
     function playHighlighted() {
-        const el = window._remoteNav.highlighted();
-        const card = el && el.closest('[data-id]');
+        const el = isTv() ? document.activeElement : window._remoteNav.highlighted();
+        const card = el && el.closest && el.closest('[data-id]');
         if (card && card.dataset.id) {
             pm.play({ ids: [card.dataset.id], serverId: card.dataset.serverid });
             return true;
@@ -591,9 +614,9 @@ window._createRemoteApi = function({ api, inputManager, playbackManager }) {
         const p = player();
         const active = !!(p && pm.getPlayerState(p)?.NowPlayingItem);
         try {
-            // While a video is on screen the page's own OSD handles navigation; we draw nothing there.
-            if (active && pm.isPlayingVideo(p) && ['up', 'down', 'left', 'right', 'select'].includes(op)) {
-                return nav(op);
+            // TV layout, or a video on screen: the page's own focus / OSD handling does the navigation
+            if ((isTv() || (active && pm.isPlayingVideo(p))) && ['up', 'down', 'left', 'right', 'select', 'pageup', 'pagedown'].includes(op)) {
+                return pressKey(op);
             }
             switch (op) {
                 case 'play': return active ? pm.unpause(p) : (playHighlighted() || nav('play'));
@@ -634,7 +657,7 @@ window._createRemoteApi = function({ api, inputManager, playbackManager }) {
         }
     }
 
-    window._remoteNav.setAuto(() => { const p = player(); return !(p && pm.isPlayingVideo(p)); });
+    window._remoteNav.setAuto(() => { const p = player(); return !isTv() && !(p && pm.isPlayingVideo(p)); });
     startReporting();
     return { handle, publish, destroy() { attach(null); } };
 };

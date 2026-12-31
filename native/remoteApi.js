@@ -124,6 +124,17 @@ window._remoteNav = (function() {
     }
 
     function firstFocus(cands) {
+        // on list/grid pages the logical start is the first poster, not the toolbar above it
+        if (!location.hash.startsWith('#/details')) {
+            const cards = cands.filter(el => el.matches('a.cardImageContainer, button.cardImageContainer, .listItem') &&
+                el.getBoundingClientRect().top > 70 && el.getBoundingClientRect().top < window.innerHeight);
+            if (cards.length) {
+                return cards.sort((x, y) => {
+                    const rx = x.getBoundingClientRect(), ry = y.getBoundingClientRect();
+                    return (Math.round(rx.top / 20) - Math.round(ry.top / 20)) || (rx.left - ry.left);
+                })[0];
+            }
+        }
         // prefer main content over header: first candidate below the top bar, else the first one
         const content = cands.filter(el => el.getBoundingClientRect().top > 70);
         return (content.length ? content : cands).sort((a, b) => {

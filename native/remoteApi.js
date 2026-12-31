@@ -231,28 +231,40 @@ window._remoteNav = (function() {
     // current highlight is gone (page just loaded, route changed, element removed), pick the first
     // item of the page content. Paused while a video is playing (the OSD has its own controls) and
     // while the user is typing in a field.
-    let autoOk = () => true, lastCount = -1;
-    setInterval(() => {
+    let autoOk = () => true, lastCount = -1, timer = 0, tries = 0;
+
+    function autoCheck() {
+        timer = 0;
         try {
             if (!autoOk()) return;
             const a = document.activeElement;
             if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) return;
-            if (cur && cur.isConnected && cur.getBoundingClientRect().width > 1) return;   // still valid: cheap exit
-            const c = candidates();
-            const content = c.filter(el => el.getBoundingClientRect().top > 70);
-            if (!content.length) { lastCount = -1; return; }   // page still loading
-            // wait until the page stops adding items (posters load after the toolbar)
-            if (content.length !== lastCount) { lastCount = content.length; return; }
+            if (cur && cur.isConnected && cur.getBoundingClientRect().width > 1) { tries = 0; lastCount = -1; return; }
+            const content = candidates().filter(el => el.getBoundingClientRect().top > 70);
+            // wait until the page stops adding items (posters load after the toolbar), re-checking
+            // a few times; every further DOM change restarts the check via the observer
+            if (!content.length || content.length !== lastCount) {
+                lastCount = content.length;
+                if (++tries < 12) timer = setTimeout(autoCheck, 350);
+                return;
+            }
+            tries = 0; lastCount = -1;
             focusEl(firstFocus(content));
         } catch (e) { /* ignore */ }
-    }, 700);
+    }
+
+    function scheduleAuto() { if (!timer) timer = setTimeout(autoCheck, 300); }
+
+    // Event driven: only look when the DOM changed or the route changed.
+    new MutationObserver(scheduleAuto).observe(document.body, { childList: true, subtree: true });
+    window.addEventListener('hashchange', () => { tries = 0; scheduleAuto(); });
+    scheduleAuto();
 
     return { move, select, page, candidates, back, goto, menu, wake, drawerOpen, setAuto(f) { autoOk = f; } };
 })();
 
 window._createRemoteApi = function({ api, inputManager, playbackManager }) {
     let lastSubtitleIndex = null;   // remembered so "subtitles on" restores the last track
-    let reportTimer = null;
 
     const pm = playbackManager;
     const player = () => pm._currentPlayer;
@@ -322,11 +334,31 @@ window._createRemoteApi = function({ api, inputManager, playbackManager }) {
         }
     }
 
+    // Event driven: publish when the player says something changed (throttled for timeupdate),
+    // instead of polling on a timer.
+    let attachedPlayer = null, lastPublish = 0, pending = 0;
+    const PLAYER_EVENTS = ['playing', 'pause', 'volumechange', 'ratechange', 'timeupdate', 'playbackstop'];
+
+    function throttledPublish() {
+        const now = performance.now();
+        if (now - lastPublish >= 1000) { lastPublish = now; publish(); return; }
+        if (!pending) pending = setTimeout(() => { pending = 0; lastPublish = performance.now(); publish(); }, 1000 - (now - lastPublish));
+    }
+
+    function attach(p) {
+        if (attachedPlayer === p) return;
+        if (attachedPlayer) PLAYER_EVENTS.forEach(e => window.Events.off(attachedPlayer, e, throttledPublish));
+        attachedPlayer = p;
+        if (p) PLAYER_EVENTS.forEach(e => window.Events.on(p, e, throttledPublish));
+    }
+
     function startReporting() {
-        if (reportTimer) return;
-        let tick = 0;
-        reportTimer = setInterval(() => { if (player() && pm.isPlaying(player()) || ++tick % 5 === 0) publish(); }, 1000);
         publish();
+        if (!window.Events) return;
+        window.Events.on(pm, 'playbackstart', (e, p) => { attach(p || player()); publish(); });
+        window.Events.on(pm, 'playbackstop', () => publish());
+        window.Events.on(pm, 'playerchange', () => { attach(player()); publish(); });
+        attach(player());
     }
 
     // ---- individual operations --------------------------------------------------------------------
@@ -509,6 +541,6 @@ window._createRemoteApi = function({ api, inputManager, playbackManager }) {
 
     window._remoteNav.setAuto(() => { const p = player(); return !(p && pm.isPlayingVideo(p)); });
     startReporting();
-    return { handle, publish, destroy() { if (reportTimer) clearInterval(reportTimer); reportTimer = null; } };
+    return { handle, publish, destroy() { attach(null); } };
 };
 })();

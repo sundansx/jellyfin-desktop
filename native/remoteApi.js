@@ -257,7 +257,15 @@ window._remoteNav = (function() {
 
     // remember what was highlighted on each route so Back returns to the same item
     const memory = {};
-    const idOf = el => { const c = el && el.closest('[data-id]'); return c ? c.dataset.id + '|' + el.className : null; };
+    // stable identity of a highlighted element: owning item id + first css class + position among
+    // same-class siblings in that item (css state classes like "lazy-loaded" change, so avoid them)
+    const idOf = el => {
+        const c = el && el.closest('[data-id]');
+        if (!c || !el.classList.length) return null;
+        const cls = el.classList[0];
+        const same = Array.from(c.querySelectorAll('.' + CSS.escape(cls)));
+        return c.dataset.id + '|' + cls + '|' + same.indexOf(el);
+    };
     window.addEventListener('hashchange', (e) => {
         try { if (cur && cur.isConnected) memory[new URL(e.oldURL).hash] = idOf(cur); } catch (err) { /* ignore */ }
         cur = null;

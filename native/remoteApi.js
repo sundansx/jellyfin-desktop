@@ -204,7 +204,26 @@ window._remoteNav = (function() {
     }
 
     window.addEventListener('hashchange', () => { cur = null; });
-    return { move, select, page, candidates, back, goto, menu, wake, drawerOpen };
+
+    // Always have something highlighted so the next OK press has an obvious target: whenever the
+    // current highlight is gone (page just loaded, route changed, element removed), pick the first
+    // item of the page content. Paused while a video is playing (the OSD has its own controls) and
+    // while the user is typing in a field.
+    let autoOk = () => true;
+    setInterval(() => {
+        try {
+            if (!autoOk()) return;
+            const a = document.activeElement;
+            if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName)) return;
+            const c = candidates();
+            if (cur && cur.isConnected && c.includes(cur)) return;
+            const content = c.filter(el => el.getBoundingClientRect().top > 70);
+            if (!content.length) return;            // page still loading
+            focusEl(firstFocus(content));
+        } catch (e) { /* ignore */ }
+    }, 500);
+
+    return { move, select, page, candidates, back, goto, menu, wake, drawerOpen, setAuto(f) { autoOk = f; } };
 })();
 
 window._createRemoteApi = function({ api, inputManager, playbackManager }) {
@@ -463,6 +482,7 @@ window._createRemoteApi = function({ api, inputManager, playbackManager }) {
         }
     }
 
+    window._remoteNav.setAuto(() => { const p = player(); return !(p && pm.isPlayingVideo(p)); });
     startReporting();
     return { handle, publish, destroy() { if (reportTimer) clearInterval(reportTimer); reportTimer = null; } };
 };

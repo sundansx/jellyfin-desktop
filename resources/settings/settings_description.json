@@ -136,6 +136,30 @@
         "default": true
       },
       {
+        "value": "remoteApiEnabled",
+        "display_name": "Enable Remote Control API",
+        "help": "Listens for non-keyboard control commands (play, pause, seek, subtitles, ...) over TCP/UDP/HTTP. See docs/remote-api.md.",
+        "default": true
+      },
+      {
+        "value": "remoteApiBind",
+        "display_name": "Remote Control API Bind Address",
+        "help": "Address to listen on. 127.0.0.1 = this machine only; 0.0.0.0 = whole network (set a token!).",
+        "default": "127.0.0.1"
+      },
+      {
+        "value": "remoteApiPort",
+        "display_name": "Remote Control API Port",
+        "help": "TCP and UDP port for the remote control API.",
+        "default": 8765
+      },
+      {
+        "value": "remoteApiToken",
+        "display_name": "Remote Control API Token",
+        "help": "If non-empty, clients must authenticate with this token.",
+        "default": ""
+      },
+      {
         "value": "ignoreSSLErrors",
         "default": false,
         "hidden": true

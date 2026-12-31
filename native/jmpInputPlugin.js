@@ -13,7 +13,7 @@ const remap = {
 }
 
 class jmpInputPlugin {
-    constructor({ inputManager }) {
+    constructor({ inputManager, playbackManager }) {
         this.name = 'JMP Input Plugin';
         this.type = 'input';
         this.id = 'jmpInputPlugin';
@@ -21,8 +21,14 @@ class jmpInputPlugin {
         (async () => {
             const api = await window.apiPromise;
 
+            this.remoteApi = window._createRemoteApi ? window._createRemoteApi({ api, inputManager, playbackManager }) : null;
+
             api.input.hostInput.connect((actions) => {
                 actions.forEach(action => {
+                    if (this.remoteApi && action.startsWith('api:')) {
+                        this.remoteApi.handle(action.slice(4));
+                        return;
+                    }
                     if (remap.hasOwnProperty(action)) {
                         action = remap[action];
                     }

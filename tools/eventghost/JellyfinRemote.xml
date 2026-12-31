@@ -1,0 +1,277 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<EventGhost Version="1722" Guid="{4E0B7C32-5C3D-4D55-8F0B-2A6B0F6C9E71}" Time="0">
+    <Autostart Name="Autostart" Expanded="True">
+        <Plugin Identifier="JellyfinDesktop" Guid="{6C1B5D0E-7A44-4F4E-9D7B-3E8B1B6F2A10}" File="JellyfinDesktop">
+            gAJYCQAAADEyNy4wLjAuMXEATT0iWAAAAABxAYdxAi4=
+        </Plugin>
+        <Plugin Identifier="PHX01RN" Guid="{0B5511F9-6E8D-447D-9BD7-340E2C3548DD}" File="PHX01RN">
+            gAIpLg==
+        </Plugin>
+    </Autostart>
+    <Folder Name="Jellyfin Desktop" Expanded="True">
+        <Macro Name="Up -&gt; up ">
+            <Event Name="PHX01RN.Up" />
+            <Action>
+                JellyfinDesktop.up()
+            </Action>
+        </Macro>
+        <Macro Name="Down -&gt; down ">
+            <Event Name="PHX01RN.Down" />
+            <Action>
+                JellyfinDesktop.down()
+            </Action>
+        </Macro>
+        <Macro Name="Left -&gt; left ">
+            <Event Name="PHX01RN.Left" />
+            <Action>
+                JellyfinDesktop.left()
+            </Action>
+        </Macro>
+        <Macro Name="Right -&gt; right ">
+            <Event Name="PHX01RN.Right" />
+            <Action>
+                JellyfinDesktop.right()
+            </Action>
+        </Macro>
+        <Macro Name="Enter -&gt; select ">
+            <Event Name="PHX01RN.Enter" />
+            <Action>
+                JellyfinDesktop.select()
+            </Action>
+        </Macro>
+        <Macro Name="Back -&gt; back ">
+            <Event Name="PHX01RN.Back" />
+            <Action>
+                JellyfinDesktop.back()
+            </Action>
+        </Macro>
+        <Macro Name="More -&gt; menu ">
+            <Event Name="PHX01RN.More" />
+            <Action>
+                JellyfinDesktop.menu()
+            </Action>
+        </Macro>
+        <Macro Name="DvdMenu -&gt; menu ">
+            <Event Name="PHX01RN.DvdMenu" />
+            <Action>
+                JellyfinDesktop.menu()
+            </Action>
+        </Macro>
+        <Macro Name="MyVideo -&gt; home ">
+            <Event Name="PHX01RN.MyVideo" />
+            <Action>
+                JellyfinDesktop.home()
+            </Action>
+        </Macro>
+        <Macro Name="MediaCenter -&gt; home ">
+            <Event Name="PHX01RN.MediaCenter" />
+            <Action>
+                JellyfinDesktop.home()
+            </Action>
+        </Macro>
+        <Macro Name="MyTV -&gt; livetv ">
+            <Event Name="PHX01RN.MyTV" />
+            <Action>
+                JellyfinDesktop.livetv()
+            </Action>
+        </Macro>
+        <Macro Name="MyMusic -&gt; nowplaying ">
+            <Event Name="PHX01RN.MyMusic" />
+            <Action>
+                JellyfinDesktop.nowplaying()
+            </Action>
+        </Macro>
+        <Macro Name="MyPicture -&gt; search ">
+            <Event Name="PHX01RN.MyPicture" />
+            <Action>
+                JellyfinDesktop.search()
+            </Action>
+        </Macro>
+        <Macro Name="WWW -&gt; search ">
+            <Event Name="PHX01RN.WWW" />
+            <Action>
+                JellyfinDesktop.search()
+            </Action>
+        </Macro>
+        <Macro Name="E-mail -&gt; settings ">
+            <Event Name="PHX01RN.E-mail" />
+            <Action>
+                JellyfinDesktop.settings()
+            </Action>
+        </Macro>
+        <Macro Name="Rec -&gt; info ">
+            <Event Name="PHX01RN.Rec" />
+            <Action>
+                JellyfinDesktop.info()
+            </Action>
+        </Macro>
+        <Macro Name="PlayPause -&gt; playpause ">
+            <Event Name="PHX01RN.PlayPause" />
+            <Action>
+                JellyfinDesktop.playpause()
+            </Action>
+        </Macro>
+        <Macro Name="Stop -&gt; stop ">
+            <Event Name="PHX01RN.Stop" />
+            <Action>
+                JellyfinDesktop.stop()
+            </Action>
+        </Macro>
+        <Macro Name="Rew -&gt; rewind ">
+            <Event Name="PHX01RN.Rew" />
+            <Action>
+                JellyfinDesktop.rewind()
+            </Action>
+        </Macro>
+        <Macro Name="Fwd -&gt; fastforward ">
+            <Event Name="PHX01RN.Fwd" />
+            <Action>
+                JellyfinDesktop.fastforward()
+            </Action>
+        </Macro>
+        <Macro Name="Replay -&gt; skipback ">
+            <Event Name="PHX01RN.Replay" />
+            <Action>
+                JellyfinDesktop.skipback()
+            </Action>
+        </Macro>
+        <Macro Name="Skip -&gt; skipforward ">
+            <Event Name="PHX01RN.Skip" />
+            <Action>
+                JellyfinDesktop.skipforward()
+            </Action>
+        </Macro>
+        <Macro Name="Previous -&gt; previous ">
+            <Event Name="PHX01RN.Previous" />
+            <Action>
+                JellyfinDesktop.previous()
+            </Action>
+        </Macro>
+        <Macro Name="Next -&gt; next ">
+            <Event Name="PHX01RN.Next" />
+            <Action>
+                JellyfinDesktop.next()
+            </Action>
+        </Macro>
+        <Macro Name="VolPlus -&gt; volumeup ">
+            <Event Name="PHX01RN.VolPlus" />
+            <Action>
+                JellyfinDesktop.volumeup()
+            </Action>
+        </Macro>
+        <Macro Name="VolMinus -&gt; volumedown ">
+            <Event Name="PHX01RN.VolMinus" />
+            <Action>
+                JellyfinDesktop.volumedown()
+            </Action>
+        </Macro>
+        <Macro Name="Mute -&gt; togglemute ">
+            <Event Name="PHX01RN.Mute" />
+            <Action>
+                JellyfinDesktop.togglemute()
+            </Action>
+        </Macro>
+        <Macro Name="ChUp -&gt; pageup ">
+            <Event Name="PHX01RN.ChUp" />
+            <Action>
+                JellyfinDesktop.pageup()
+            </Action>
+        </Macro>
+        <Macro Name="ChDown -&gt; pagedown ">
+            <Event Name="PHX01RN.ChDown" />
+            <Action>
+                JellyfinDesktop.pagedown()
+            </Action>
+        </Macro>
+        <Macro Name="FullScreen -&gt; fullscreen ">
+            <Event Name="PHX01RN.FullScreen" />
+            <Action>
+                JellyfinDesktop.fullscreen()
+            </Action>
+        </Macro>
+        <Macro Name="Desktop -&gt; fullscreen ">
+            <Event Name="PHX01RN.Desktop" />
+            <Action>
+                JellyfinDesktop.fullscreen()
+            </Action>
+        </Macro>
+        <Macro Name="Star -&gt; cctoggle ">
+            <Event Name="PHX01RN.Star" />
+            <Action>
+                JellyfinDesktop.cctoggle()
+            </Action>
+        </Macro>
+        <Macro Name="Clear -&gt; ccoff ">
+            <Event Name="PHX01RN.Clear" />
+            <Action>
+                JellyfinDesktop.ccoff()
+            </Action>
+        </Macro>
+        <Macro Name="Hash -&gt; audio next">
+            <Event Name="PHX01RN.Hash" />
+            <Action>
+                JellyfinDesktop.audio(u'next')
+            </Action>
+        </Macro>
+        <Macro Name="0 -&gt; restart ">
+            <Event Name="PHX01RN.0" />
+            <Action>
+                JellyfinDesktop.restart()
+            </Action>
+        </Macro>
+        <Macro Name="1 -&gt; seek 10%">
+            <Event Name="PHX01RN.1" />
+            <Action>
+                JellyfinDesktop.seek(u'10%')
+            </Action>
+        </Macro>
+        <Macro Name="2 -&gt; seek 20%">
+            <Event Name="PHX01RN.2" />
+            <Action>
+                JellyfinDesktop.seek(u'20%')
+            </Action>
+        </Macro>
+        <Macro Name="3 -&gt; seek 30%">
+            <Event Name="PHX01RN.3" />
+            <Action>
+                JellyfinDesktop.seek(u'30%')
+            </Action>
+        </Macro>
+        <Macro Name="4 -&gt; seek 40%">
+            <Event Name="PHX01RN.4" />
+            <Action>
+                JellyfinDesktop.seek(u'40%')
+            </Action>
+        </Macro>
+        <Macro Name="5 -&gt; seek 50%">
+            <Event Name="PHX01RN.5" />
+            <Action>
+                JellyfinDesktop.seek(u'50%')
+            </Action>
+        </Macro>
+        <Macro Name="6 -&gt; seek 60%">
+            <Event Name="PHX01RN.6" />
+            <Action>
+                JellyfinDesktop.seek(u'60%')
+            </Action>
+        </Macro>
+        <Macro Name="7 -&gt; seek 70%">
+            <Event Name="PHX01RN.7" />
+            <Action>
+                JellyfinDesktop.seek(u'70%')
+            </Action>
+        </Macro>
+        <Macro Name="8 -&gt; seek 80%">
+            <Event Name="PHX01RN.8" />
+            <Action>
+                JellyfinDesktop.seek(u'80%')
+            </Action>
+        </Macro>
+        <Macro Name="9 -&gt; seek 90%">
+            <Event Name="PHX01RN.9" />
+            <Action>
+                JellyfinDesktop.seek(u'90%')
+            </Action>
+        </Macro>
+    </Folder>
+</EventGhost>

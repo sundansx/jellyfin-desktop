@@ -39,6 +39,9 @@ function loadScript(src) {
 // Add plugin loaders
 for (const plugin of plugins) {
     window[plugin] = async () => {
+        if (plugin === 'jmpInputPlugin') {
+            await loadScript(`${jmpInfo.scriptPath}remoteApi.js`);   // remote control API + navigation
+        }
         await loadScript(`${jmpInfo.scriptPath}${plugin}.js`);
         return window["_" + plugin];
     };

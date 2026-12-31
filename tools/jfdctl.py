@@ -32,13 +32,17 @@ def main():
         return 0
     with socket.create_connection((a.host, a.port), timeout=3) as s:
         s.sendall((line + "\n").encode())
-        s.shutdown(socket.SHUT_WR)
-        data = b""
-        while True:
-            chunk = s.recv(65535)
-            if not chunk:
-                break
-            data += chunk
+        # No half-close: Qt drops the reply if the peer sends FIN first.
+        data = s.recv(65535)
+        s.settimeout(0.2)
+        try:
+            while True:
+                chunk = s.recv(65535)
+                if not chunk:
+                    break
+                data += chunk
+        except socket.timeout:
+            pass
     out = data.decode().rstrip()
     print(out)
     return 0 if not out.startswith("ERR") else 1

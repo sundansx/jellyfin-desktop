@@ -5,8 +5,8 @@ HOST, PORT = "127.0.0.1", 8765
 
 def ask(line):
     with socket.create_connection((HOST, PORT), timeout=3) as s:
-        s.sendall((line + "\n").encode()); s.shutdown(socket.SHUT_WR)
-        return s.makefile().read().strip()
+        s.sendall((line + "\n").encode())
+        return s.makefile().readline().strip()
 
 fails = 0
 def check(name, cond, got):

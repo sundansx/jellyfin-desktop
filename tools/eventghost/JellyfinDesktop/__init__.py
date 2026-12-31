@@ -137,13 +137,17 @@ class JellyfinDesktop(eg.PluginBase):
             s = socket.create_connection((self.host, self.port), timeout=3)
             try:
                 s.sendall((line + "\n").encode("utf-8"))
-                s.shutdown(socket.SHUT_WR)
-                data = b""
-                while True:
-                    chunk = s.recv(65535)
-                    if not chunk:
-                        break
-                    data += chunk
+                # Do NOT half-close: Qt drops the reply if the peer sends FIN first.
+                data = s.recv(65535)
+                s.settimeout(0.2)           # multi-line replies (help): collect until quiet
+                try:
+                    while True:
+                        chunk = s.recv(65535)
+                        if not chunk:
+                            break
+                        data += chunk
+                except socket.timeout:
+                    pass
             finally:
                 s.close()
         except socket.error as exc:
@@ -194,7 +198,7 @@ class Status(eg.ActionBase):
         return self.plugin.Send("status")
 
 
-DEFAULT_EXE = r"C:\Program Files\Jellyfin\Jellyfin Media Player\JellyfinMediaPlayer.exe"
+DEFAULT_EXE = r"C:\Program Files\Jellyfin\Jellyfin Desktop\Jellyfin Desktop.exe"
 
 
 class ToggleApp(eg.ActionBase):

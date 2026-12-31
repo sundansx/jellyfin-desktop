@@ -18,7 +18,7 @@ shuffle/repeat, fullscreen, plus a `status` query.
 
 **Plain text** - one command per line, reply `OK`, `pong`, data, or `ERR <reason>`:
 
-    $ printf 'seek +30\n' | nc 127.0.0.1 8765
+    $ printf "seek +30\n" | nc -q1 127.0.0.1 8765
     OK
 
 **JSON lines** - `{"cmd":"seek","arg":"+30"}` -> `{"ok":true,"reply":"OK"}`; add `"token"` if needed.

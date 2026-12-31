@@ -256,13 +256,24 @@ window._remoteNav = (function() {
     function scheduleAuto() { if (!timer) { tries = 0; timer = setTimeout(autoCheck, 300); } }
 
     // Event driven: only look when the DOM changed or the route changed.
-    // NOTE: this file is concatenated with the other native-shell scripts and runs before the
-    // page has a <body>; an exception here would abort everything after it, so stay defensive.
-    try {
-        new MutationObserver(scheduleAuto).observe(document.documentElement, { childList: true, subtree: true });
-        window.addEventListener('hashchange', () => { tries = 0; scheduleAuto(); });
-        scheduleAuto();
-    } catch (e) { console.error('remoteApi: auto-highlight setup failed', e); }
+    // NOTE: this file is concatenated with the other native-shell scripts and is injected when the
+    // document is created, i.e. before <html>/<body> exist. An exception here would abort everything
+    // after it, so stay defensive and start observing only once documentElement is there.
+    window.addEventListener('hashchange', () => { tries = 0; scheduleAuto(); });
+    function startAuto() {
+        try {
+            new MutationObserver(scheduleAuto).observe(document.documentElement, { childList: true, subtree: true });
+            scheduleAuto();
+        } catch (e) { console.error('remoteApi: auto-highlight setup failed', e); }
+    }
+    if (document.documentElement) {
+        startAuto();
+    } else {
+        const boot = new MutationObserver(() => {
+            if (document.documentElement) { boot.disconnect(); startAuto(); }
+        });
+        boot.observe(document, { childList: true });
+    }
 
     return { move, select, page, candidates, back, goto, menu, wake, drawerOpen, setAuto(f) { autoOk = f; } };
 })();

@@ -38,7 +38,7 @@ window._remoteNav = (function() {
         ring.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483646;border:4px solid #00a4dc;' +
             'border-radius:8px;box-shadow:0 0 0 2px rgba(0,0,0,.85),0 0 18px 4px rgba(0,164,220,.75);display:none;' +
             'transition:left .08s,top .08s,width .08s,height .08s;box-sizing:border-box';
-        document.body.appendChild(ring);
+        (document.body || document.documentElement).appendChild(ring);
     }
 
     let burstUntil = 0;
@@ -256,9 +256,13 @@ window._remoteNav = (function() {
     function scheduleAuto() { if (!timer) timer = setTimeout(autoCheck, 300); }
 
     // Event driven: only look when the DOM changed or the route changed.
-    new MutationObserver(scheduleAuto).observe(document.body, { childList: true, subtree: true });
-    window.addEventListener('hashchange', () => { tries = 0; scheduleAuto(); });
-    scheduleAuto();
+    // NOTE: this file is concatenated with the other native-shell scripts and runs before the
+    // page has a <body>; an exception here would abort everything after it, so stay defensive.
+    try {
+        new MutationObserver(scheduleAuto).observe(document.documentElement, { childList: true, subtree: true });
+        window.addEventListener('hashchange', () => { tries = 0; scheduleAuto(); });
+        scheduleAuto();
+    } catch (e) { console.error('remoteApi: auto-highlight setup failed', e); }
 
     return { move, select, page, candidates, back, goto, menu, wake, drawerOpen, setAuto(f) { autoOk = f; } };
 })();

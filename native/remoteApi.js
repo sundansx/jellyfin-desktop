@@ -253,7 +253,7 @@ window._remoteNav = (function() {
         } catch (e) { /* ignore */ }
     }
 
-    function scheduleAuto() { if (!timer) timer = setTimeout(autoCheck, 300); }
+    function scheduleAuto() { if (!timer) { tries = 0; timer = setTimeout(autoCheck, 300); } }
 
     // Event driven: only look when the DOM changed or the route changed.
     // NOTE: this file is concatenated with the other native-shell scripts and runs before the

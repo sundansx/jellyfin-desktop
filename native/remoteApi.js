@@ -150,7 +150,7 @@ window._remoteNav = (function() {
     }
 
     function firstFocus(cands) {
-        const saved = memory[location.hash];
+        const saved = restoreOk ? memory[location.hash] : null;
         if (saved) {
             const hit = cands.find(el => idOf(el) === saved);
             if (hit) return hit;
@@ -266,9 +266,13 @@ window._remoteNav = (function() {
         const same = Array.from(c.querySelectorAll('.' + CSS.escape(cls)));
         return c.dataset.id + '|' + cls + '|' + same.indexOf(el);
     };
+    // only restore when arriving via Back (popstate fires before hashchange); fresh visits start fresh
+    let popped = false, restoreOk = false;
+    window.addEventListener('popstate', () => { popped = true; });
     window.addEventListener('hashchange', (e) => {
         try { if (cur && cur.isConnected) memory[new URL(e.oldURL).hash] = idOf(cur); } catch (err) { /* ignore */ }
         cur = null;
+        restoreOk = popped; popped = false;
     });
 
     // Always have something highlighted so the next OK press has an obvious target: whenever the

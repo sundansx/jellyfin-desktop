@@ -39,12 +39,25 @@ window._remoteNav = (function() {
             'border-radius:8px;box-shadow:0 0 0 2px rgba(0,0,0,.85),0 0 18px 4px rgba(0,164,220,.75);display:none;' +
             'transition:left .08s,top .08s,width .08s,height .08s;box-sizing:border-box';
         (document.body || document.documentElement).appendChild(ring);
+        // While navigating with the remote, don't let the page pop its hover/focus play+check+heart
+        // overlays over the highlighted thumbnail: the thumbnail itself is the target.
+        const st = document.createElement('style');
+        st.textContent = 'html.remote-nav .cardOverlayContainer,html.remote-nav .cardOverlayButton,' +
+            'html.remote-nav .cardOverlayFab-primary{display:none !important}';
+        document.documentElement.appendChild(st);
     }
 
-    let burstUntil = 0;
+    let burstUntil = 0, lastMark = 0;
+    // real mouse use gives the page its normal hover overlays back
+    window.addEventListener('pointermove', () => { if (performance.now() - lastMark > 400) document.documentElement.classList.remove('remote-nav'); });
 
     function paint() {
         raf = 0;
+        if (!autoOk()) {                       // video playing: no highlight over the picture
+            if (ring) ring.style.display = 'none';
+            document.documentElement.classList.remove('remote-nav');
+            return;
+        }
         if (!cur || !cur.isConnected) { if (ring) ring.style.display = 'none'; return; }
         const r = cur.getBoundingClientRect();
         if (r.width < 2 || r.height < 2) { ring.style.display = 'none'; return; }
@@ -67,6 +80,8 @@ window._remoteNav = (function() {
     function mark(el) {
         ensureOverlay();
         cur = el;
+        lastMark = performance.now();
+        document.documentElement.classList.add('remote-nav');
         schedulePaint(700);
     }
 
@@ -275,7 +290,11 @@ window._remoteNav = (function() {
         boot.observe(document, { childList: true });
     }
 
-    return { move, select, page, candidates, back, goto, menu, wake, drawerOpen, setAuto(f) { autoOk = f; } };
+    return { move, select, page, candidates, back, goto, menu, wake, drawerOpen, setAuto(f) { autoOk = f; },
+        highlighted() { return cur && cur.isConnected ? cur : null; },
+        refresh(reset) { if (reset) { cur = null; } schedulePaint(0); scheduleAuto();
+            // player state settles a moment after the event
+            setTimeout(() => schedulePaint(0), 500); setTimeout(() => { schedulePaint(0); scheduleAuto(); }, 1500); } };
 })();
 
 window._createRemoteApi = function({ api, inputManager, playbackManager }) {
@@ -370,8 +389,8 @@ window._createRemoteApi = function({ api, inputManager, playbackManager }) {
     function startReporting() {
         publish();
         if (!window.Events) return;
-        window.Events.on(pm, 'playbackstart', (e, p) => { attach(p || player()); publish(); });
-        window.Events.on(pm, 'playbackstop', () => publish());
+        window.Events.on(pm, 'playbackstart', (e, p) => { attach(p || player()); publish(); window._remoteNav.refresh(true); });
+        window.Events.on(pm, 'playbackstop', () => { publish(); window._remoteNav.refresh(false); });
         window.Events.on(pm, 'playerchange', () => { attach(player()); publish(); });
         attach(player());
     }
@@ -509,16 +528,34 @@ window._createRemoteApi = function({ api, inputManager, playbackManager }) {
         volumeup: 'volumeup', volumedown: 'volumedown', togglemute: 'togglemute',
     };
 
+    // Remote "play" with nothing playing: start the highlighted movie/episode/etc.
+    function playHighlighted() {
+        const el = window._remoteNav.highlighted();
+        const card = el && el.closest('[data-id]');
+        if (card && card.dataset.id) {
+            pm.play({ ids: [card.dataset.id], serverId: card.dataset.serverid });
+            return true;
+        }
+        const btn = Array.from(document.querySelectorAll('.btnPlay')).find(b => b.getBoundingClientRect().width > 0);
+        if (btn) { btn.click(); return true; }
+        return false;
+    }
+
     function handle(text) {
         const sp = text.indexOf(' ');
         const op = (sp < 0 ? text : text.slice(0, sp)).toLowerCase();
         const arg = sp < 0 ? '' : text.slice(sp + 1).trim();
         const p = player();
+        const active = !!(p && pm.getPlayerState(p)?.NowPlayingItem);
         try {
+            // While a video is on screen the page's own OSD handles navigation; we draw nothing there.
+            if (active && pm.isPlayingVideo(p) && ['up', 'down', 'left', 'right', 'select'].includes(op)) {
+                return nav(op);
+            }
             switch (op) {
-                case 'play': return p ? pm.unpause(p) : nav('play');
+                case 'play': return active ? pm.unpause(p) : (playHighlighted() || nav('play'));
                 case 'pause': return p && pm.pause(p);
-                case 'playpause': return p ? pm.playPause(p) : nav('playpause');
+                case 'playpause': return active ? pm.playPause(p) : (playHighlighted() || nav('playpause'));
                 case 'stop': return p && pm.stop(p);
                 case 'next': return p && pm.nextTrack(p);
                 case 'previous': return p && pm.previousTrack(p);

@@ -28,9 +28,9 @@ window._remoteNav = (function() {
     ].join(',');
 
     // ---- always-visible highlight ------------------------------------------------------------------
-    // We draw our own ring + caption on top of the page instead of relying on :focus styling,
+    // We draw our own ring on top of the page instead of relying on :focus styling,
     // which many elements (selects, poster images, icon buttons) don't show.
-    let cur = null, ring = null, caption = null, raf = 0;
+    let cur = null, ring = null, raf = 0;
 
     function ensureOverlay() {
         if (ring && ring.isConnected) return;
@@ -38,52 +38,18 @@ window._remoteNav = (function() {
         ring.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483646;border:4px solid #00a4dc;' +
             'border-radius:8px;box-shadow:0 0 0 2px rgba(0,0,0,.85),0 0 18px 4px rgba(0,164,220,.75);display:none;' +
             'transition:left .08s,top .08s,width .08s,height .08s;box-sizing:border-box';
-        caption = document.createElement('div');
-        caption.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;background:#00a4dc;color:#fff;' +
-            'font:600 18px/1.2 sans-serif;padding:6px 12px;border-radius:6px;max-width:60vw;white-space:nowrap;' +
-            'overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 10px rgba(0,0,0,.7);display:none';
         document.body.appendChild(ring);
-        document.body.appendChild(caption);
-    }
-
-    function textOf(el) {
-        const card = el.closest('.card, .listItem');
-        let t = el.getAttribute('aria-label') || el.getAttribute('title') ||
-                (el.innerText || el.textContent || '').trim();
-        if (!t && card) t = (card.querySelector('.cardText, .listItemBodyText') || card).innerText || '';
-        if (!t && el.tagName === 'SELECT') t = el.selectedOptions[0] ? el.selectedOptions[0].text : '';
-        if (!t && el.tagName === 'INPUT') t = el.placeholder || el.value || '';
-        t = (t || '').replace(/\s+/g, ' ').trim();
-        if (!t && card) t = ((card.innerText || '').split('\n')[0] || '').trim();
-        return t.slice(0, 60);
-    }
-
-    function verb(el) {
-        if (el.matches('.btnPlay, .btnResume')) return 'Play';
-        if (el.tagName === 'SELECT') return 'Choose';
-        if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return 'Edit';
-        if (el.matches('.btnMoreCommands, .btnUserRating, .btnPlaystate')) return 'Toggle';
-        if (el.matches('.cardImageContainer, .listItem, .card *')) return 'Open';
-        if (el.tagName === 'A') return 'Go to';
-        return 'Press';
     }
 
     function paint() {
         raf = 0;
-        if (!cur || !cur.isConnected) { if (ring) { ring.style.display = 'none'; caption.style.display = 'none'; } return; }
+        if (!cur || !cur.isConnected) { if (ring) ring.style.display = 'none'; return; }
         const r = cur.getBoundingClientRect();
-        if (r.width < 2 || r.height < 2) { ring.style.display = 'none'; caption.style.display = 'none'; return; }
+        if (r.width < 2 || r.height < 2) { ring.style.display = 'none'; return; }
         const pad = 4;
         ring.style.display = 'block';
         ring.style.left = (r.left - pad) + 'px'; ring.style.top = (r.top - pad) + 'px';
         ring.style.width = (r.width + pad * 2) + 'px'; ring.style.height = (r.height + pad * 2) + 'px';
-        caption.textContent = 'OK \u25B8 ' + verb(cur) + ': ' + (textOf(cur) || '(item)');
-        caption.style.display = 'block';
-        const cw = caption.offsetWidth, ch = caption.offsetHeight;
-        let top = r.bottom + pad + 6;
-        if (top + ch > window.innerHeight - 4) top = Math.max(4, r.top - pad - 6 - ch);
-        let left = Math.min(Math.max(4, r.left - pad), window.innerWidth - cw - 4);
-        caption.style.left = left + 'px'; caption.style.top = top + 'px';
         raf = requestAnimationFrame(paint);   // keep tracking (scroll, animation, lazy layout)
     }
 

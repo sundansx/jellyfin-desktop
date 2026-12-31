@@ -24,17 +24,82 @@ function parseTime(arg) {
 window._remoteNav = (function() {
     const SELECTOR = [
         'a[href]', 'button', 'input', 'select', 'textarea', '[tabindex]:not([tabindex="-1"])',
-        '[role="button"]', '[role="menuitem"]', '[role="tab"]', '.listItem', '.card .cardImageContainer'
+        '[role="button"]', '[role="menuitem"]', '[role="tab"]', '.listItem', 'a.cardImageContainer', 'button.cardImageContainer'
     ].join(',');
 
-    let styled = false;
-    function ensureStyle() {
-        if (styled) return;
-        styled = true;
-        const st = document.createElement('style');
-        st.textContent = '.remote-focus{outline:3px solid #00a4dc !important;outline-offset:2px !important;' +
-            'box-shadow:0 0 12px 2px rgba(0,164,220,.7) !important;z-index:5;}';
-        document.head.appendChild(st);
+    // ---- always-visible highlight ------------------------------------------------------------------
+    // We draw our own ring + caption on top of the page instead of relying on :focus styling,
+    // which many elements (selects, poster images, icon buttons) don't show.
+    let cur = null, ring = null, caption = null, raf = 0;
+
+    function ensureOverlay() {
+        if (ring && ring.isConnected) return;
+        ring = document.createElement('div');
+        ring.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483646;border:4px solid #00a4dc;' +
+            'border-radius:8px;box-shadow:0 0 0 2px rgba(0,0,0,.85),0 0 18px 4px rgba(0,164,220,.75);display:none;' +
+            'transition:left .08s,top .08s,width .08s,height .08s;box-sizing:border-box';
+        caption = document.createElement('div');
+        caption.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;background:#00a4dc;color:#fff;' +
+            'font:600 18px/1.2 sans-serif;padding:6px 12px;border-radius:6px;max-width:60vw;white-space:nowrap;' +
+            'overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 10px rgba(0,0,0,.7);display:none';
+        document.body.appendChild(ring);
+        document.body.appendChild(caption);
+    }
+
+    function textOf(el) {
+        const card = el.closest('.card, .listItem');
+        let t = el.getAttribute('aria-label') || el.getAttribute('title') ||
+                (el.innerText || el.textContent || '').trim();
+        if (!t && card) t = (card.querySelector('.cardText, .listItemBodyText') || card).innerText || '';
+        if (!t && el.tagName === 'SELECT') t = el.selectedOptions[0] ? el.selectedOptions[0].text : '';
+        if (!t && el.tagName === 'INPUT') t = el.placeholder || el.value || '';
+        t = (t || '').replace(/\s+/g, ' ').trim();
+        if (!t && card) t = ((card.innerText || '').split('\n')[0] || '').trim();
+        return t.slice(0, 60);
+    }
+
+    function verb(el) {
+        if (el.matches('.btnPlay, .btnResume')) return 'Play';
+        if (el.tagName === 'SELECT') return 'Choose';
+        if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') return 'Edit';
+        if (el.matches('.btnMoreCommands, .btnUserRating, .btnPlaystate')) return 'Toggle';
+        if (el.matches('.cardImageContainer, .listItem, .card *')) return 'Open';
+        if (el.tagName === 'A') return 'Go to';
+        return 'Press';
+    }
+
+    function paint() {
+        raf = 0;
+        if (!cur || !cur.isConnected) { if (ring) { ring.style.display = 'none'; caption.style.display = 'none'; } return; }
+        const r = cur.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) { ring.style.display = 'none'; caption.style.display = 'none'; return; }
+        const pad = 4;
+        ring.style.display = 'block';
+        ring.style.left = (r.left - pad) + 'px'; ring.style.top = (r.top - pad) + 'px';
+        ring.style.width = (r.width + pad * 2) + 'px'; ring.style.height = (r.height + pad * 2) + 'px';
+        caption.textContent = 'OK \u25B8 ' + verb(cur) + ': ' + (textOf(cur) || '(item)');
+        caption.style.display = 'block';
+        const cw = caption.offsetWidth, ch = caption.offsetHeight;
+        let top = r.bottom + pad + 6;
+        if (top + ch > window.innerHeight - 4) top = Math.max(4, r.top - pad - 6 - ch);
+        let left = Math.min(Math.max(4, r.left - pad), window.innerWidth - cw - 4);
+        caption.style.left = left + 'px'; caption.style.top = top + 'px';
+        raf = requestAnimationFrame(paint);   // keep tracking (scroll, animation, lazy layout)
+    }
+
+    function mark(el) {
+        ensureOverlay();
+        cur = el;
+        if (!raf) raf = requestAnimationFrame(paint);
+    }
+
+    function focusEl(el) {
+        try { el.focus({ preventScroll: true }); } catch (e) { /* not focusable: ring still tracks it */ }
+        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        const r = el.getBoundingClientRect();           // keep clear of the fixed header / bottom edge
+        if (r.top < 90) window.scrollBy(0, r.top - 120);
+        else if (r.bottom > window.innerHeight - 30) window.scrollBy(0, r.bottom - window.innerHeight + 60);
+        mark(el);
     }
 
     function visible(el) {
@@ -71,21 +136,6 @@ window._remoteNav = (function() {
         return list.filter(el => !list.some(o => o !== el && el.contains(o)));
     }
 
-    function mark(el) {
-        ensureStyle();
-        document.querySelectorAll('.remote-focus').forEach(e => e.classList.remove('remote-focus'));
-        if (el) {
-            el.classList.add('remote-focus');
-            el.addEventListener('blur', () => el.classList.remove('remote-focus'), { once: true });
-        }
-    }
-
-    function focusEl(el) {
-        el.focus({ preventScroll: true });
-        el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-        mark(el);
-    }
-
     function center(r) { return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
 
     function pick(cur, cands, dir) {
@@ -116,29 +166,35 @@ window._remoteNav = (function() {
         })[0];
     }
 
+    function current(cands) {
+        // the element we highlighted last, if it is still a valid target on screen
+        if (cur && cur.isConnected && cands.includes(cur)) return cur;
+        const a = document.activeElement;
+        if (a && a !== document.body) return cands.find(c => c === a || c.contains(a)) || null;
+        return null;
+    }
+
     function move(dir) {
         const cands = candidates();
         if (!cands.length) return false;
-        let cur = document.activeElement;
-        if (!cur || cur === document.body || !cands.includes(cur) && !cands.some(c => c.contains(cur))) {
-            focusEl(firstFocus(cands));
-            return true;
-        }
-        if (!cands.includes(cur)) cur = cands.find(c => c.contains(cur)) || cur;
-        let next = pick(cur, cands, dir);
+        const from = current(cands);
+        if (!from) { focusEl(firstFocus(cands)); return true; }
+        let next = pick(from, cands, dir);
         if (!next && (dir === 'down' || dir === 'up')) {
             // nothing further in view: scroll the page and look again (lazy lists / long pages)
             const before = window.scrollY;
             window.scrollBy(0, dir === 'down' ? window.innerHeight * 0.7 : -window.innerHeight * 0.7);
-            if (window.scrollY !== before) next = pick(cur, candidates(), dir);
+            if (window.scrollY !== before) next = pick(from, candidates(), dir);
         }
         if (next) { focusEl(next); return true; }
         return false;
     }
 
     function select() {
-        const el = document.activeElement;
-        if (!el || el === document.body) return move('down');
+        const cands = candidates();
+        const el = current(cands);
+        if (!el) { move('down'); return false; }   // nothing highlighted yet: just show where we are
+        if (el.tagName === 'SELECT' && el.showPicker) { try { el.showPicker(); return true; } catch (e) { /* fall through */ } }
         el.click();
         return true;
     }
@@ -181,6 +237,7 @@ window._remoteNav = (function() {
         return true;
     }
 
+    window.addEventListener('hashchange', () => { cur = null; });
     return { move, select, page, candidates, back, goto, menu, wake, drawerOpen };
 })();
 

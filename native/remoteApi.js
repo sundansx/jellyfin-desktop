@@ -269,11 +269,17 @@ window._remoteNav = (function() {
     // only restore when arriving via Back (popstate fires before hashchange); fresh visits start fresh
     let popped = false, restoreOk = false;
     window.addEventListener('popstate', () => { popped = true; });
-    window.addEventListener('hashchange', (e) => {
-        try { if (cur && cur.isConnected) memory[new URL(e.oldURL).hash] = idOf(cur); } catch (err) { /* ignore */ }
+    // jellyfin-web routes with pushState as well as hash changes, so don't rely on hashchange alone:
+    // routeCheck() is also called from the DOM-change path and notices any URL change.
+    let lastHash = location.hash;
+    function routeCheck() {
+        if (location.hash === lastHash) return;
+        try { if (cur && cur.isConnected) memory[lastHash] = idOf(cur); } catch (err) { /* ignore */ }
+        lastHash = location.hash;
         cur = null;
         restoreOk = popped; popped = false;
-    });
+    }
+    window.addEventListener('hashchange', routeCheck);
 
     // Always have something highlighted so the next OK press has an obvious target: whenever the
     // current highlight is gone (page just loaded, route changed, element removed), pick the first
@@ -301,7 +307,7 @@ window._remoteNav = (function() {
         } catch (e) { /* ignore */ }
     }
 
-    function scheduleAuto() { if (!timer) { tries = 0; timer = setTimeout(autoCheck, 300); } }
+    function scheduleAuto() { routeCheck(); if (!timer) { tries = 0; timer = setTimeout(autoCheck, 300); } }
 
     // Event driven: only look when the DOM changed or the route changed.
     // NOTE: this file is concatenated with the other native-shell scripts and is injected when the

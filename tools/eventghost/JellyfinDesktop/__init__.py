@@ -11,6 +11,7 @@
 
 import os
 import socket
+import threading
 import subprocess
 import time
 import ctypes
@@ -89,6 +90,20 @@ def _press(keys):
         u.keybd_event(c, 0, 2, 0)
 
 
+# Held-key repeat. The remote sends one report per press (no OS key auto-repeat), so while the
+# enduring event is still held we re-send the command ourselves. After REPEAT_DELAY seconds
+# the command repeats every REPEAT_INTERVALS[cmd] seconds until the key is released.
+REPEAT_DELAY = 0.5
+REPEAT_MAX_HOLD = 30.0      # safety cap
+REPEAT_INTERVALS = {
+    "up": 0.12, "down": 0.12, "left": 0.18, "right": 0.18,
+    "pageup": 0.2, "pagedown": 0.2,
+    "rewind": 0.25, "fastforward": 0.25,
+    "skipback": 0.4, "skipforward": 0.4,
+    "volumeup": 0.1, "volumedown": 0.1,
+}
+
+
 class JellyfinDesktop(eg.PluginBase):
     host = "127.0.0.1"
     port = 8765
@@ -128,6 +143,36 @@ class JellyfinDesktop(eg.PluginBase):
         panel.AddLine("Token (optional):", tokenCtrl)
         while panel.Affirmed():
             panel.SetResult(hostCtrl.GetValue(), portCtrl.GetValue(), tokenCtrl.GetValue())
+
+    repeatId = 0
+
+    def SendFast(self, line):
+        """Fire-and-forget (UDP, no reply wait) for held-key repeats."""
+        if self.token:
+            line = "auth %s %s" % (self.token, line)
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            try:
+                s.sendto((line + "\n").encode("utf-8"), (self.host, self.port))
+            finally:
+                s.close()
+        except socket.error:
+            pass
+
+    def StartRepeat(self, line, interval, event):
+        self.repeatId += 1          # a new press cancels any earlier repeat loop
+        t = threading.Thread(target=self._Repeat, args=(line, interval, event, self.repeatId))
+        t.setDaemon(True)
+        t.start()
+
+    def _Repeat(self, line, interval, event, rid):
+        # (Python 2.6: Event.wait() returns None, so always test isSet() explicitly)
+        event.shouldEnd.wait(REPEAT_DELAY)
+        deadline = time.time() + REPEAT_MAX_HOLD
+        while (rid == self.repeatId and not event.shouldEnd.isSet()
+               and time.time() < deadline):
+            self.SendFast(line)
+            event.shouldEnd.wait(interval)
 
     def Send(self, line, wantReply=False):
         """Send one command over TCP; returns the reply text."""
@@ -173,7 +218,12 @@ def _make_action(cmd, argmode, text):
             line = cmd
             if arg:
                 line += " " + arg
-            return self.plugin.Send(line)
+            result = self.plugin.Send(line)
+            interval = REPEAT_INTERVALS.get(cmd)
+            event = eg.event
+            if interval and event is not None and not event.shouldEnd.isSet():
+                self.plugin.StartRepeat(line, interval, event)
+            return result
 
         def GetLabel(self, arg=""):
             return "%s %s" % (cmd, arg) if arg else cmd

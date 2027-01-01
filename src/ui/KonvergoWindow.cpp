@@ -413,6 +413,18 @@ void KonvergoWindow::updateForcedScreen()
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 void KonvergoWindow::updateWindowState(bool saveGeo)
 {
+  // "Always on top" must apply in fullscreen too (upstream only applied it to the windowed
+  // state, so a fullscreen window started behind other windows).
+  Qt::WindowFlags forceOnTopFlags = Qt::WindowStaysOnTopHint;
+#ifdef Q_WS_X11
+  forceOnTopFlags = forceOnTopFlags | Qt::X11BypassWindowManagerHint;
+#endif
+
+  if (SettingsComponent::Get().value(SETTINGS_SECTION_MAIN, "alwaysOnTop").toBool())
+    setFlags(flags() | forceOnTopFlags);
+  else
+    setFlags(flags() &~ forceOnTopFlags);
+
   if (SettingsComponent::Get().value(SETTINGS_SECTION_MAIN, "fullscreen").toBool() || SystemComponent::Get().isOpenELEC() || SettingsComponent::Get().value(SETTINGS_SECTION_MAIN, "forceAlwaysFS").toBool())
   {
     // if we were go from windowed to fullscreen
@@ -433,16 +445,6 @@ void KonvergoWindow::updateWindowState(bool saveGeo)
   {
     setVisibility(QWindow::Windowed);
     loadGeometry();
-
-    Qt::WindowFlags forceOnTopFlags = Qt::WindowStaysOnTopHint;
-#ifdef Q_WS_X11
-    forceOnTopFlags = forceOnTopFlags | Qt::X11BypassWindowManagerHint;
-#endif
-
-    if (SettingsComponent::Get().value(SETTINGS_SECTION_MAIN, "alwaysOnTop").toBool())
-      setFlags(flags() | forceOnTopFlags);
-    else
-      setFlags(flags() &~ forceOnTopFlags);
   }
 
   InputComponent::Get().cancelAutoRepeat();

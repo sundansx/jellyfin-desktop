@@ -9,6 +9,44 @@
 (function() {
 const TICKS_PER_MS = 10000;
 
+// jellyfin-web's TV layout (used by JMP 1.x) already has solid focus handling and its own focus style;
+// our highlight/navigation is for the desktop layout (jellyfin-desktop 2.x) where nothing is focused.
+const isTv = () => document.documentElement.classList.contains('layout-tv');
+
+// Press a key in the page as if typed: jellyfin-web's keyboard navigation (TV layout, video OSD)
+// turns it into focus movement / activation using the focused element as the source.
+// Bring up the video playback UI (OSD): jellyfin-web shows it when the pointer moves, so send it two
+// moves of >10px; alternate positions so consecutive calls always count as movement.
+let osdFlip = false;
+function showPlaybackUi() {
+    osdFlip = !osdFlip;
+    const x = osdFlip ? 120 : 520;
+    const mk = (type, sx) => {
+        const init = { pointerType: 'mouse', screenX: sx, screenY: 300, clientX: sx, clientY: 300, bubbles: true };
+        try { return new PointerEvent(type, init); } catch (e) { return new MouseEvent(type.replace('pointer', 'mouse'), init); }
+    };
+    document.dispatchEvent(mk('pointermove', x - 80));
+    document.dispatchEvent(mk('pointermove', x));
+    return true;
+}
+
+const KEYS = { up: ['ArrowUp', 38], down: ['ArrowDown', 40], left: ['ArrowLeft', 37], right: ['ArrowRight', 39],
+               select: ['Enter', 13], pageup: ['PageUp', 33], pagedown: ['PageDown', 34] };
+function pressKey(op) {
+    const k = KEYS[op];
+    if (!k) return false;
+    // untrusted key events don't trigger a button's default click, so activate directly
+    if (op === 'select' && document.activeElement && document.activeElement !== document.body) {
+        document.activeElement.click();
+        return true;
+    }
+    const target = document.activeElement || document.body;
+    const init = { key: k[0], code: k[0], keyCode: k[1], which: k[1], bubbles: true, cancelable: true };
+    target.dispatchEvent(new KeyboardEvent('keydown', init));
+    target.dispatchEvent(new KeyboardEvent('keyup', init));
+    return true;
+}
+
 function parseTime(arg) {
     // "h:mm:ss" / "m:ss" / "90" -> seconds
     if (arg.includes(':')) {
@@ -571,10 +609,21 @@ window._createRemoteApi = function({ api, inputManager, playbackManager }) {
         volumeup: 'volumeup', volumedown: 'volumedown', togglemute: 'togglemute',
     };
 
+    // Info with nothing playing: open the details page of the highlighted item
+    function openDetails() {
+        const el = isTv() ? document.activeElement : window._remoteNav.highlighted();
+        const card = el && el.closest && el.closest('[data-id]');
+        if (card && card.dataset.id) {
+            location.hash = '#/details?id=' + card.dataset.id + (card.dataset.serverid ? '&serverId=' + card.dataset.serverid : '');
+            return true;
+        }
+        return window._remoteNav.menu();
+    }
+
     // Remote "play" with nothing playing: start the highlighted movie/episode/etc.
     function playHighlighted() {
-        const el = window._remoteNav.highlighted();
-        const card = el && el.closest('[data-id]');
+        const el = isTv() ? document.activeElement : window._remoteNav.highlighted();
+        const card = el && el.closest && el.closest('[data-id]');
         if (card && card.dataset.id) {
             pm.play({ ids: [card.dataset.id], serverId: card.dataset.serverid });
             return true;
@@ -590,10 +639,11 @@ window._createRemoteApi = function({ api, inputManager, playbackManager }) {
         const arg = sp < 0 ? '' : text.slice(sp + 1).trim();
         const p = player();
         const active = !!(p && pm.getPlayerState(p)?.NowPlayingItem);
+        const videoOn = active && pm.isPlayingVideo(p);
         try {
-            // While a video is on screen the page's own OSD handles navigation; we draw nothing there.
-            if (active && pm.isPlayingVideo(p) && ['up', 'down', 'left', 'right', 'select'].includes(op)) {
-                return nav(op);
+            // TV layout, or a video on screen: the page's own focus / OSD handling does the navigation
+            if ((isTv() || (active && pm.isPlayingVideo(p))) && ['up', 'down', 'left', 'right', 'select', 'pageup', 'pagedown'].includes(op)) {
+                return pressKey(op);
             }
             switch (op) {
                 case 'play': return active ? pm.unpause(p) : (playHighlighted() || nav('play'));
@@ -620,7 +670,7 @@ window._createRemoteApi = function({ api, inputManager, playbackManager }) {
                 case 'search': return window._remoteNav.goto('#/search');
                 case 'settings': return window._remoteNav.goto('#/mypreferencesmenu');
                 case 'menu': return window._remoteNav.menu();
-                case 'info': return p && pm.isPlayingVideo(p) ? window._remoteNav.wake() : window._remoteNav.menu();
+                case 'info': return videoOn ? showPlaybackUi() : openDetails();
                 case 'pageup': return window._remoteNav.page('up');
                 case 'pagedown': return window._remoteNav.page('down');
                 default:
@@ -630,11 +680,13 @@ window._createRemoteApi = function({ api, inputManager, playbackManager }) {
         } catch (e) {
             console.error('remoteApi: op failed', op, arg, e);
         } finally {
+            // every remote action during video playback brings up the playback UI
+            if (videoOn && op !== 'stop' && op !== 'info') showPlaybackUi();
             setTimeout(publish, 150); // reflect the change quickly
         }
     }
 
-    window._remoteNav.setAuto(() => { const p = player(); return !(p && pm.isPlayingVideo(p)); });
+    window._remoteNav.setAuto(() => { const p = player(); return !isTv() && !(p && pm.isPlayingVideo(p)); });
     startReporting();
     return { handle, publish, destroy() { attach(null); } };
 };

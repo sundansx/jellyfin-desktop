@@ -90,18 +90,14 @@ def _press(keys):
         u.keybd_event(c, 0, 2, 0)
 
 
-# Held-key repeat. The remote sends one report per press (no OS key auto-repeat), so while the
-# enduring event is still held we re-send the command ourselves. After REPEAT_DELAY seconds
-# the command repeats every REPEAT_INTERVALS[cmd] seconds until the key is released.
-REPEAT_DELAY = 0.5
-REPEAT_MAX_HOLD = 30.0      # safety cap
-REPEAT_INTERVALS = {
-    "up": 0.12, "down": 0.12, "left": 0.18, "right": 0.18,
-    "pageup": 0.2, "pagedown": 0.2,
-    "rewind": 0.25, "fastforward": 0.25,
-    "skipback": 0.4, "skipforward": 0.4,
-    "volumeup": 0.1, "volumedown": 0.1,
-}
+# Held keys. The remote sends one report per press (no OS key auto-repeat). A plain press sends the
+# command once. If the key is still held after HOLD_DELAY seconds we tell the client "hold <cmd>";
+# the client then does the repeating / progressive seeking itself (nothing can queue up), and we send
+# "holdend" the moment the key is released. The client also caps a hold at 30 s.
+HOLD_DELAY = 0.5
+HOLD_MAX = 35.0             # safety cap (the client caps at 30 s too)
+HOLDABLE = set(["up", "down", "left", "right", "pageup", "pagedown", "rewind", "fastforward",
+                "skipback", "skipforward", "volumeup", "volumedown"])
 
 
 class JellyfinDesktop(eg.PluginBase):
@@ -146,33 +142,21 @@ class JellyfinDesktop(eg.PluginBase):
 
     repeatId = 0
 
-    def SendFast(self, line):
-        """Fire-and-forget (UDP, no reply wait) for held-key repeats."""
-        if self.token:
-            line = "auth %s %s" % (self.token, line)
-        try:
-            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            try:
-                s.sendto((line + "\n").encode("utf-8"), (self.host, self.port))
-            finally:
-                s.close()
-        except socket.error:
-            pass
-
-    def StartRepeat(self, line, interval, event):
-        self.repeatId += 1          # a new press cancels any earlier repeat loop
-        t = threading.Thread(target=self._Repeat, args=(line, interval, event, self.repeatId))
+    def StartHold(self, cmd, event):
+        self.repeatId += 1          # a new press supersedes any earlier hold watcher
+        t = threading.Thread(target=self._Hold, args=(cmd, event, self.repeatId))
         t.setDaemon(True)
         t.start()
 
-    def _Repeat(self, line, interval, event, rid):
+    def _Hold(self, cmd, event, rid):
         # (Python 2.6: Event.wait() returns None, so always test isSet() explicitly)
-        event.shouldEnd.wait(REPEAT_DELAY)
-        deadline = time.time() + REPEAT_MAX_HOLD
-        while (rid == self.repeatId and not event.shouldEnd.isSet()
-               and time.time() < deadline):
-            self.SendFast(line)
-            event.shouldEnd.wait(interval)
+        event.shouldEnd.wait(HOLD_DELAY)
+        if event.shouldEnd.isSet() or rid != self.repeatId:
+            return                  # a tap, or superseded by a newer press
+        self.Send("raw api:hold " + cmd)
+        event.shouldEnd.wait(HOLD_MAX)
+        if rid == self.repeatId:    # not superseded: tell the client the key was released
+            self.Send("raw api:holdend")
 
     def Send(self, line, wantReply=False):
         """Send one command over TCP; returns the reply text."""
@@ -219,10 +203,9 @@ def _make_action(cmd, argmode, text):
             if arg:
                 line += " " + arg
             result = self.plugin.Send(line)
-            interval = REPEAT_INTERVALS.get(cmd)
             event = eg.event
-            if interval and event is not None and not event.shouldEnd.isSet():
-                self.plugin.StartRepeat(line, interval, event)
+            if cmd in HOLDABLE and event is not None and not event.shouldEnd.isSet():
+                self.plugin.StartHold(cmd, event)
             return result
 
         def GetLabel(self, arg=""):

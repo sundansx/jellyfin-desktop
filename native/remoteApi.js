@@ -633,13 +633,74 @@ window._createRemoteApi = function({ api, inputManager, playbackManager }) {
         return false;
     }
 
-    function handle(text) {
+    // ---- held keys -----------------------------------------------------------------------------------
+    // EventGhost sends "raw api:hold <cmd>" when a remote key has been held past its initial delay and
+    // "raw api:holdend" on release. All timing happens here, so nothing can queue up behind a slow
+    // player: we seek at most every 400 ms towards a target, and on release we stop at once.
+    const HOLD_MAX_MS = 30000;
+    const HOLD_SEEK = { left: -1, right: 1, rewind: -1, fastforward: 1 };
+    const HOLD_REPEAT_MS = { up: 120, down: 120, left: 180, right: 180, pageup: 200, pagedown: 200,
+                             volumeup: 100, volumedown: 100, skipback: 400, skipforward: 400,
+                             rewind: 250, fastforward: 250 };
+    let hold = null;
+
+    // Progressive scrub speed, in seconds of video per second of holding: starts at 30x and doubles
+    // every 2 s (60x, 120x, 240x ...), capped at 600x.
+    const scrubSpeed = (heldSec) => Math.min(600, 30 * Math.pow(2, heldSec / 2));
+
+    function applyScrub() {
+        const p = player();
+        if (!hold || !p) return;
+        const durMs = pm.duration(p) / TICKS_PER_MS;
+        let target = hold.base + hold.dir * hold.offsetSec * 1000;
+        target = Math.max(0, durMs ? Math.min(target, durMs - 2000) : target);
+        pm.seek(Math.floor(target * TICKS_PER_MS), p);
+    }
+
+    function holdEnd(final) {
+        if (!hold) return true;
+        clearInterval(hold.timer);
+        if (final && hold.scrub) applyScrub();       // land exactly where the scrub got to
+        hold = null;
+        return true;
+    }
+
+    function holdTick() {
+        if (!hold) return;
+        const t = performance.now();
+        if (t - hold.t0 > HOLD_MAX_MS) { holdEnd(true); return; }   // safety cap
+        if (hold.scrub) {
+            const dt = (t - hold.last) / 1000;
+            hold.last = t;
+            hold.offsetSec += scrubSpeed((t - hold.t0) / 1000) * dt;
+            if (t - hold.lastSeek >= 400) { hold.lastSeek = t; applyScrub(); showPlaybackUi(); }
+        } else {
+            handle(hold.cmd, true);
+        }
+    }
+
+    function holdStart(cmd) {
+        holdEnd(false);
+        if (!cmd) return false;
+        const p = player();
+        const scrub = !!(HOLD_SEEK[cmd] && p && pm.getPlayerState(p)?.NowPlayingItem && pm.isPlayingVideo(p));
+        const now = performance.now();
+        hold = { cmd, t0: now, last: now, lastSeek: 0, scrub, dir: HOLD_SEEK[cmd] || 0, offsetSec: 0,
+                 base: scrub ? pm.currentTime(p) : 0, timer: 0 };
+        hold.timer = setInterval(holdTick, scrub ? 100 : (HOLD_REPEAT_MS[cmd] || 200));
+        holdTick();
+        return true;
+    }
+
+    function handle(text, fromHold) {
         const sp = text.indexOf(' ');
         const op = (sp < 0 ? text : text.slice(0, sp)).toLowerCase();
         const arg = sp < 0 ? '' : text.slice(sp + 1).trim();
         const p = player();
         const active = !!(p && pm.getPlayerState(p)?.NowPlayingItem);
         const videoOn = active && pm.isPlayingVideo(p);
+        // any other command ends a hold that is still running
+        if (!fromHold && op !== 'hold' && op !== 'holdend') holdEnd(false);
         try {
             // TV layout, or a video on screen: the page's own focus / OSD handling does the navigation
             if ((isTv() || (active && pm.isPlayingVideo(p))) && ['up', 'down', 'left', 'right', 'select', 'pageup', 'pagedown'].includes(op)) {
@@ -654,6 +715,8 @@ window._createRemoteApi = function({ api, inputManager, playbackManager }) {
                 case 'previous': return p && pm.previousTrack(p);
                 case 'nextchapter': return stepChapter(1);
                 case 'prevchapter': return stepChapter(-1);
+                case 'hold': return holdStart(arg.toLowerCase());
+                case 'holdend': return holdEnd(true);
                 case 'seek': return seek(arg);
                 case 'volume': return volume(arg);
                 case 'mute': return p && pm.setMute(true, p);
@@ -688,6 +751,6 @@ window._createRemoteApi = function({ api, inputManager, playbackManager }) {
 
     window._remoteNav.setAuto(() => { const p = player(); return !isTv() && !(p && pm.isPlayingVideo(p)); });
     startReporting();
-    return { handle, publish, destroy() { attach(null); } };
+    return { handle, publish, destroy() { holdEnd(false); attach(null); } };
 };
 })();

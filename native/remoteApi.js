@@ -654,6 +654,7 @@ window._createRemoteApi = function({ api, inputManager, playbackManager }) {
         const durMs = pm.duration(p) / TICKS_PER_MS;
         let target = hold.base + hold.dir * hold.offsetSec * 1000;
         target = Math.max(0, durMs ? Math.min(target, durMs - 2000) : target);
+        hold.lastTarget = target;
         pm.seek(Math.floor(target * TICKS_PER_MS), p);
     }
 
@@ -672,8 +673,16 @@ window._createRemoteApi = function({ api, inputManager, playbackManager }) {
         if (hold.scrub) {
             const dt = (t - hold.last) / 1000;
             hold.last = t;
-            hold.offsetSec += scrubSpeed((t - hold.t0) / 1000) * dt;
-            if (t - hold.lastSeek >= 400) { hold.lastSeek = t; applyScrub(); showPlaybackUi(); }
+            // Don't pile seeks up behind a slow player/network: only move the target on once the previous
+            // seek has arrived (playback position is near it), or after a timeout. While waiting the
+            // target stands still, so the final landing matches what is on screen.
+            const p = player();
+            const arrived = hold.lastTarget === undefined || !p ||
+                            Math.abs(pm.currentTime(p) - hold.lastTarget) < 4000;
+            if (arrived || t - hold.lastSeek >= 1500) {
+                hold.offsetSec += scrubSpeed((t - hold.t0) / 1000) * dt;
+                if (t - hold.lastSeek >= 400) { hold.lastSeek = t; applyScrub(); showPlaybackUi(); }
+            }
         } else {
             handle(hold.cmd, true);
         }
